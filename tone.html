@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>合図テスト</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #1d1f23; color: #eee; font-size: 16px; }
+  header { padding: 10px 12px; font-weight: bold; background: #2a2d33; }
+  .box { padding: 10px 12px; }
+  button { font-size: 17px; padding: 14px 18px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #4a4e57; color: #fff; }
+  button.cur { background: #3b6fd8; }
+  button.on { background: #c0392b; }
+  #big { width: 100%; padding: 28px; font-size: 22px; background: #1f6b3a; }
+  input[type=range] { width: 100%; }
+  small { color: #999; }
+</style>
+</head>
+<body>
+<header>合図テスト（タブレット用）</header>
+<div class="box">
+  <small>見張りスマホを机に置いて「見張り」画面を開いた状態で、ここのボタンを押してください。スマホの「合図の音」欄の回数が増えれば、音が届いています。</small>
+</div>
+<div class="box">
+  <b>音の高さ</b><br>
+  <button data-f="17500">17.5kHz</button><button data-f="18500" class="cur">18.5kHz</button><button data-f="19500">19.5kHz</button>
+  <br><small>高いほど人に聞こえにくく、低いほど届きやすい傾向があります。</small>
+</div>
+<div class="box">
+  <b>音量</b>：<span id="lblVol"></span>
+  <input id="vol" type="range" min="0.05" max="1" step="0.05" value="0.5">
+</div>
+<div class="box">
+  <b>長さ</b>：<span id="lblDur"></span>
+  <input id="dur" type="range" min="50" max="500" step="10" value="150">
+</div>
+<div class="box">
+  <button id="big">合図を1回鳴らす</button>
+  <button id="auto">2秒ごとに鳴らし続ける</button>
+  <div><small id="info"></small></div>
+</div>
+<script>
+let ac = null, freq = 18500, timer = null, count = 0;
+const $ = (id) => document.getElementById(id);
+function ctx() { if (!ac) ac = new AudioContext(); if (ac.state !== "running") ac.resume(); return ac; }
+function beep() {
+  const a = ctx(), t = a.currentTime + 0.02, d = +$("dur").value / 1000, v = +$("vol").value;
+  const o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = freq;
+  // 立ち上がり・立ち下がりをなだらかにして「プツッ」という音を防ぐ
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(v, t + 0.02);
+  g.gain.setValueAtTime(v, t + Math.max(0.02, d - 0.02));
+  g.gain.linearRampToValueAtTime(0, t + d);
+  o.connect(g); g.connect(a.destination);
+  o.start(t); o.stop(t + d + 0.05);
+  count++;
+  $("info").textContent = `${freq / 1000}kHz を鳴らしました（合計${count}回）　この端末の音声 ${a.sampleRate}Hz`;
+}
+document.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => {
+  freq = +b.dataset.f;
+  document.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("cur", x === b));
+});
+const upd = () => { $("lblVol").textContent = Math.round($("vol").value * 100) + "%"; $("lblDur").textContent = $("dur").value + "ミリ秒"; };
+$("vol").oninput = $("dur").oninput = upd; upd();
+$("big").onclick = beep;
+$("auto").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; } else { beep(); timer = setInterval(beep, 2000); }
+  $("auto").textContent = timer ? "止める" : "2秒ごとに鳴らし続ける";
+  $("auto").classList.toggle("on", !!timer);
+};
+</script>
+</body>
+</html>

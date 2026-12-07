@@ -7,24 +7,29 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, sans-serif; background: #1d1f23; color: #eee; font-size: 15px; }
-  header { padding: 10px 12px; font-weight: bold; background: #2a2d33; }
-  #start { padding: 16px 12px; }
+  header { padding: 8px 12px; font-weight: bold; background: #2a2d33; display: flex; gap: 6px; align-items: center; }
+  header span { flex: 1; }
   button { font-size: 15px; padding: 10px 14px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #3b6fd8; color: #fff; }
   button.sub { background: #4a4e57; }
+  button.on { background: #c0392b; }
   button:disabled { opacity: .5; }
+  header button { padding: 6px 10px; margin: 0; font-size: 14px; }
+  header button.cur { background: #3b6fd8; } header button:not(.cur) { background: #4a4e57; }
+  a { color: #8fc1ff; }
+  #start { padding: 16px 12px; }
   #msg { margin: 8px 0; color: #ffd27a; white-space: pre-wrap; }
-  #stage { display: none; }
-  #stage.on { display: block; }
+  .view { display: none; } .view.on { display: block; }
   canvas { width: 100%; display: block; background: #000; }
   video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  #big { font-size: 20px; font-weight: bold; padding: 10px 12px; height: 48px; white-space: nowrap; overflow: hidden; }
+  #big { padding: 8px 12px; height: 64px; overflow: hidden; }
+  #bigState { font-size: 20px; font-weight: bold; white-space: nowrap; }
+  #bigReason { font-size: 13px; white-space: nowrap; overflow: hidden; }
   .s-study { background: #1f6b3a; } .s-away { background: #8a2a2a; } .s-phone { background: #8a5a12; } .s-idle { background: #6b3f8a; }
   table { width: 100%; border-collapse: collapse; }
-  td { padding: 6px 12px; border-bottom: 1px solid #333; vertical-align: top; }
-  td:first-child { width: 7.5em; color: #aaa; }
-  td { height: 3.6em; }
+  td { padding: 6px 12px; border-bottom: 1px solid #333; vertical-align: top; height: 3.6em; }
+  td:first-child { width: 6.5em; color: #aaa; }
   .fix { height: 2.8em; overflow: hidden; line-height: 1.4em; }
-  #vObj { height: 4.2em; overflow: hidden; line-height: 1.4em; }
+  .fix3 { height: 4.2em; overflow: hidden; line-height: 1.4em; }
   .bar { height: 8px; background: #333; border-radius: 4px; margin-top: 4px; position: relative; }
   .bar i { display: block; height: 100%; background: #5fa8ff; border-radius: 4px; }
   .bar b { position: absolute; top: -3px; width: 2px; height: 14px; background: #ff6; }
@@ -32,57 +37,87 @@
   input[type=range] { width: 100%; }
   small { color: #999; }
   #log { font-size: 13px; color: #bbb; max-height: 200px; overflow-y: auto; }
+  /* 区分づけ */
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 0 6px 200px; }
+  .cell { position: relative; border: 3px solid transparent; }
+  .cell img { width: 100%; display: block; }
+  .cell .tm { position: absolute; left: 2px; top: 1px; font-size: 10px; background: rgba(0,0,0,.6); padding: 0 2px; }
+  .cell .lb { height: 6px; }
+  .cell.sel { border-color: #ffeb3b; }
+  #labelBar { position: fixed; left: 0; right: 0; bottom: 0; background: #2a2d33; padding: 6px 8px; border-top: 1px solid #444; }
+  #labelBar button { padding: 8px 10px; font-size: 14px; }
+  #selInfo { font-size: 13px; color: #ccc; height: 1.4em; overflow: hidden; }
+  select, input[type=text] { font-size: 15px; padding: 6px; background: #2a2d33; color: #eee; border: 1px solid #555; border-radius: 6px; }
+  .catRow { display: flex; gap: 6px; margin: 4px 0; align-items: center; }
+  .catRow input { flex: 1; min-width: 0; }
+  .dot { width: 14px; height: 14px; border-radius: 7px; flex: none; }
+  details { padding: 4px 12px; }
 </style>
 </head>
 <body>
-<header>勉強見守り（お試し版）</header>
+<header>
+  <span>勉強見守り（お試し第2版）</span>
+  <button id="tabWatch" class="cur">見張り</button>
+  <button id="tabLabel">区分づけ</button>
+</header>
 
 <div id="start">
   <p>判定の精度を確かめるための試作です。警告音はまだ鳴りません。</p>
   <button id="btnFront">インカメラで開始</button>
   <button id="btnBack">背面カメラで開始</button>
   <div id="msg"></div>
+  <p><small>タブレットでは <a href="tone.html">合図テスト用ページ</a> を開いてください。</small></p>
 </div>
 
-<div id="stage">
+<!-- ===== 見張り画面 ===== -->
+<div id="viewWatch" class="view">
   <video id="video" playsinline muted></video>
+  <div id="big"><div id="bigState">準備中…</div><div id="bigReason"></div></div>
   <canvas id="canvas"></canvas>
-  <div id="big">準備中…</div>
   <div class="box">
+    <button id="btnRec">記録開始</button>
     <button id="btnSwitch" class="sub">カメラ切替</button>
-    <small id="camInfo"></small>
+    <div class="fix"><small id="recInfo"></small><br><small id="camInfo"></small></div>
   </div>
-  <div class="box">
-    <b>姿勢の登録</b><br>
-    <small>その姿勢をとってからボタンを押し、3秒そのままでいてください。</small><br>
-    <button id="btnCalStudy">勉強の姿勢（前のめり）を登録</button>
-    <button id="btnCalNormal" class="sub">ふつうの姿勢（背筋を伸ばす）を登録</button>
-    <div class="fix"><small id="calInfo"></small></div>
-  </div>
-
   <table>
     <tr><td>人</td><td><div class="fix" id="vPerson">-</div></td></tr>
-    <tr><td>姿勢</td><td><div class="fix" id="vPosture">-</div></td></tr>
+    <tr><td>学習の判定</td><td><div class="fix" id="vCls">-</div></td></tr>
     <tr><td>手の動き</td><td><div class="fix" id="vHand">-</div><div class="bar"><i id="barHand"></i><b id="thrHand"></b></div></td></tr>
-    <tr><td>声</td><td><div class="fix" id="vVoice">-</div><div class="bar"><i id="barVoice"></i><b id="thrVoice"></b></div></td></tr>
-    <tr><td>映っている物</td><td id="vObj">-</td></tr>
+    <tr><td>ページめくり</td><td><div class="fix" id="vPage">-</div></td></tr>
+    <tr><td>声・音</td><td><div class="fix" id="vVoice">-</div><div class="bar"><i id="barVoice"></i><b id="thrVoice"></b></div></td></tr>
+    <tr><td>合図の音</td><td><div class="fix3" id="vSig">-</div></td></tr>
+    <tr><td>映っている物</td><td><div class="fix3" id="vObj">-</div></td></tr>
     <tr><td>処理</td><td><div class="fix" id="vPerf">-</div></td></tr>
   </table>
+  <div class="box"><b>手の動きの基準</b>：<span id="lblHand"></span><br><small>これより小さいと「手が止まっている」</small>
+    <input id="rngHand" type="range" min="0" max="3" step="0.05"></div>
+  <div class="box"><b>ページめくりの基準</b>：<span id="lblPage"></span><br><small>0.2秒間の手の動きがこれより大きいと「ページめくり」</small>
+    <input id="rngPage" type="range" min="0.05" max="1.5" step="0.05"></div>
+  <div class="box"><b>声・音の基準</b>：<span id="lblMic"></span><br><small>これより大きい音がすると「音がしている」</small>
+    <input id="rngMic" type="range" min="-80" max="-10" step="1"></div>
+  <div class="box"><b>合図の基準</b>：<span id="lblSig"></span><br><small>合図の高さの音が周りよりこれ以上大きいと「聞こえた」</small>
+    <input id="rngSig" type="range" min="5" max="40" step="1"></div>
+  <div class="box"><b>判定の移り変わり</b><div id="log"></div></div>
+</div>
 
+<!-- ===== 区分づけ画面 ===== -->
+<div id="viewLabel" class="view">
   <div class="box">
-    <b>手の動きの基準</b>：<span id="lblHandThr"></span><br>
-    <small>これより小さいと「手が止まっている」</small>
-    <input id="rngHand" type="range" min="0" max="3" step="0.05">
+    <select id="selSession"></select>
+    <button id="btnDelSession" class="sub">この記録を消す</button>
+    <div><small id="labelStats"></small></div>
+    <small>写真を2回タップすると、その間をまとめて選べます。下のボタンで区分をつけます。</small>
   </div>
-  <div class="box">
-    <b>声の基準</b>：<span id="lblMicThr"></span><br>
-    <small>これより大きい音がすると「声が出ている」</small>
-    <input id="rngMic" type="range" min="-80" max="-10" step="1">
-  </div>
-
-  <div class="box">
-    <b>判定の移り変わり</b>
-    <div id="log"></div>
+  <details>
+    <summary>区分の編集</summary>
+    <div id="catEdit"></div>
+    <button id="btnAddCat" class="sub">区分を追加</button>
+    <div><small>種類：集中＝勉強中とみなす／講義＝音とページめくりで判断／集中していない＝ぼーっと／スマホ</small></div>
+  </details>
+  <div id="grid"></div>
+  <div id="labelBar">
+    <div id="selInfo">写真を選んでください</div>
+    <div id="catButtons"></div>
   </div>
 </div>
 
@@ -98,24 +133,59 @@ const MODEL = {
 };
 const JA = { "cell phone": "スマホ", "laptop": "ノートPC", "tv": "モニター", "book": "本", "remote": "リモコン",
   "cup": "コップ", "bottle": "ボトル", "keyboard": "キーボード", "mouse": "マウス", "person": "人" };
+const SIG_FREQS = [17500, 18500, 19500];
+const TYPE_JA = { focus: "集中", lecture: "講義", unfocus: "集中していない", phone: "スマホ" };
+const COLORS = ["#4caf50", "#2196f3", "#00bcd4", "#ff9800", "#9c27b0", "#f44336", "#e91e63", "#cddc39", "#795548", "#607d8b"];
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
-const settings = Object.assign({ handThr: 0.4, micThr: -45, calStudy: null, calNormal: null },
-  JSON.parse(localStorage.getItem("mimamori-spike") || "{}"));
-const save = () => localStorage.setItem("mimamori-spike", JSON.stringify(settings));
+const settings = Object.assign({ handThr: 0.4, pageThr: 0.3, micThr: -45, sigThr: 12 },
+  JSON.parse(localStorage.getItem("mimamori-spike2") || "{}"));
+const save = () => localStorage.setItem("mimamori-spike2", JSON.stringify(settings));
+let cats = JSON.parse(localStorage.getItem("mimamori-cats") || "null") || [
+  { id: "c1", name: "紙のテキストを読む", type: "focus" },
+  { id: "c2", name: "紙の問題を解く", type: "focus" },
+  { id: "c3", name: "タブレットで暗記", type: "focus" },
+  { id: "c4", name: "講義動画を見る", type: "lecture" },
+  { id: "c5", name: "ぼーっとしている", type: "unfocus" },
+  { id: "c6", name: "スマホを触っている", type: "phone" },
+];
+const saveCats = () => localStorage.setItem("mimamori-cats", JSON.stringify(cats));
+const catOf = (id) => cats.find((c) => c.id === id);
+const colorOf = (id) => COLORS[Math.max(0, cats.findIndex((c) => c.id === id)) % COLORS.length];
 
+// ---------- 保存（スマホの中だけ） ----------
+const dbp = new Promise((res, rej) => {
+  const r = indexedDB.open("mimamori", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("samples", { keyPath: "id", autoIncrement: true }).createIndex("session", "session");
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function dbDo(mode, fn) {
+  const db = await dbp;
+  return new Promise((res, rej) => {
+    const t = db.transaction("samples", mode);
+    const req = fn(t.objectStore("samples"));
+    t.oncomplete = () => res(req && "result" in req ? req.result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+// ---------- 状態 ----------
 let pose, hands, objdet, delegates = {};
-let facing = "user", mirror = true, videoStream = null;
-let analyser = null, audioBuf = null;
+let facing = "user", mirror = true, videoStream = null, running = false, view = "watch";
 let lastTick = 0, lastObj = 0, procMs = 0;
 let poseRes = null, handRes = null, objDets = [];
-let prevHands = {}, moveHist = [], lastPresent = -1e9, lastVoice = -1e9, micDb = -100;
-let feat = null, calibrating = null;
-let state = null, stateSince = 0, phoneSince = null;
+let prevHands = {}, moveHist = [], lastPresent = -1e9, lastPageTurn = -1e9, pageCount = 0;
+let micDb = -100, lastVoice = -1e9, secBucket = { s: 0, n: 0, loud: 0 }, soundSecs = [];
+let sigLevel = SIG_FREQS.map(() => -99), sigLast = SIG_FREQS.map(() => -1e9), sigCount = SIG_FREQS.map(() => 0), lastSignal = -1e9;
+let state = null, stateSince = 0, clsHist = [];
+let recording = false, session = null, lastRec = 0, recCount = 0;
+let model = [];
 
 function msg(t) { $("msg").textContent = t; }
 
+// ---------- 判定部品の読み込み ----------
 async function make(Cls, fs, opts, name) {
   try {
     const t = await Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: "GPU" } });
@@ -126,7 +196,6 @@ async function make(Cls, fs, opts, name) {
     delegates[name] = "CPU"; return t;
   }
 }
-
 async function loadModels() {
   if (pose) return;
   msg("判定用の部品を読み込み中…（初回は少し時間がかかります）");
@@ -136,17 +205,82 @@ async function loadModels() {
   objdet = await make(ObjectDetector, fs, { baseOptions: { modelAssetPath: MODEL.obj }, runningMode: "VIDEO", scoreThreshold: 0.3, maxResults: 6 }, "物");
 }
 
+// ---------- マイク（音量と合図の音） ----------
+// 音の解析はブラウザの別の作業場所（AudioWorklet）で行い、画面の処理が重くても合図を聞き逃さないようにする
+const WORKLET = `
+class Det extends AudioWorkletProcessor {
+  constructor(o) {
+    super(); this.N = 1024; this.buf = new Float32Array(this.N); this.i = 0; this.freqs = o.processorOptions.freqs;
+    this.win = new Float32Array(this.N);
+    for (let n = 0; n < this.N; n++) this.win[n] = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / (this.N - 1));
+  }
+  g(f) {
+    const c = 2 * Math.cos(2 * Math.PI * f / sampleRate); let s1 = 0, s2 = 0;
+    for (let n = 0; n < this.N; n++) { const s = this.buf[n] * this.win[n] + c * s1 - s2; s2 = s1; s1 = s; }
+    return s1 * s1 + s2 * s2 - c * s1 * s2;
+  }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let j = 0; j < ch.length; j++) { this.buf[this.i++] = ch[j]; if (this.i === this.N) { this.flush(); this.i = 0; } }
+    return true;
+  }
+  flush() {
+    let sum = 0; for (let n = 0; n < this.N; n++) sum += this.buf[n] * this.buf[n];
+    // 合図の高さの音の強さを、周りの8つの高さの平均と比べる（雑音のゆらぎに強くする）
+    const OFF = [-900, -750, -600, -450, 450, 600, 750, 900];
+    const tones = this.freqs.map((f) => {
+      if (f + 900 >= sampleRate / 2) return null;
+      const ref = OFF.reduce((a, o) => a + this.g(f + o), 0) / OFF.length;
+      return 10 * Math.log10((this.g(f) + 1e-12) / (ref + 1e-12));
+    });
+    // 2回続けて強いときだけ「聞こえた」とする（たまたまの雑音を除く）
+    const both = tones.map((v, i) => (v == null || this.prev == null || this.prev[i] == null) ? v : Math.min(v, this.prev[i]));
+    this.prev = tones;
+    this.port.postMessage({ rms: Math.sqrt(sum / this.N), tones: both });
+  }
+}
+registerProcessor("det", Det);`;
+
+let micOk = false, sampleRate = 0;
 async function startMic() {
-  if (analyser) return;
+  if (micOk) return;
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const ac = new AudioContext();
-    analyser = ac.createAnalyser(); analyser.fftSize = 2048;
-    ac.createMediaStreamSource(s).connect(analyser);
-    audioBuf = new Float32Array(analyser.fftSize);
+    await ac.resume();
+    sampleRate = ac.sampleRate;
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    const node = new AudioWorkletNode(ac, "det", { processorOptions: { freqs: SIG_FREQS } });
+    const mute = ac.createGain(); mute.gain.value = 0;
+    ac.createMediaStreamSource(s).connect(node); node.connect(mute); mute.connect(ac.destination);
+    node.port.onmessage = (e) => onAudio(e.data);
+    micOk = true;
   } catch (e) { console.warn(e); $("vVoice").textContent = "マイクが使えません（" + e.name + "）"; }
 }
+function onAudio({ rms, tones }) {
+  const now = performance.now();
+  const db = 20 * Math.log10(rms + 1e-9);
+  micDb = Math.max(db, micDb - 0.7);
+  const loud = db > settings.micThr;
+  if (loud) lastVoice = now;
+  const sec = Math.floor(now / 1000);
+  if (sec !== secBucket.s) {
+    if (secBucket.n) soundSecs.push({ s: secBucket.s, r: secBucket.loud / secBucket.n });
+    soundSecs = soundSecs.filter((x) => sec - x.s <= 60);
+    secBucket = { s: sec, n: 0, loud: 0 };
+  }
+  secBucket.n++; if (loud) secBucket.loud++;
+  tones.forEach((v, i) => {
+    if (v == null) return;
+    sigLevel[i] = Math.max(v, sigLevel[i] - 0.5);
+    if (v > settings.sigThr) {
+      if (now - sigLast[i] > 300) sigCount[i]++;
+      sigLast[i] = now; lastSignal = now;
+    }
+  });
+}
 
+// ---------- カメラ ----------
 async function startCamera(f) {
   if (videoStream) videoStream.getTracks().forEach((t) => t.stop());
   videoStream = await navigator.mediaDevices.getUserMedia({
@@ -168,9 +302,11 @@ async function start(f) {
     await startMic();
     await startCamera(f);
     await loadModels();
+    await train();
     msg("");
     $("start").style.display = "none";
-    $("stage").classList.add("on");
+    running = true;
+    showView("watch");
     try { await navigator.wakeLock.request("screen"); } catch (e) { console.warn("wakeLock", e); }
     requestAnimationFrame(frame);
   } catch (e) {
@@ -179,13 +315,9 @@ async function start(f) {
     $("btnFront").disabled = $("btnBack").disabled = false;
   }
 }
-
 document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState === "visible" && videoStream) {
-    try { await navigator.wakeLock.request("screen"); } catch (e) {}
-  }
+  if (document.visibilityState === "visible" && videoStream) { try { await navigator.wakeLock.request("screen"); } catch (e) {} }
 });
-
 $("btnFront").onclick = () => start("user");
 $("btnBack").onclick = () => start("environment");
 $("btnSwitch").onclick = async () => {
@@ -195,34 +327,64 @@ $("btnSwitch").onclick = async () => {
   $("btnSwitch").disabled = false;
 };
 
-// ---- 毎フレーム ----
+// ---------- 画面切り替え ----------
+function showView(v) {
+  view = v;
+  $("viewWatch").classList.toggle("on", running && v === "watch");
+  $("viewLabel").classList.toggle("on", v === "label");
+  $("start").style.display = running || v === "label" ? "none" : "block";
+  $("tabWatch").classList.toggle("cur", v === "watch");
+  $("tabLabel").classList.toggle("cur", v === "label");
+  if (v === "label") openLabel();
+}
+$("tabWatch").onclick = () => showView("watch");
+$("tabLabel").onclick = () => showView("label");
+
+// ---------- 毎フレーム ----------
 function frame(now) {
   requestAnimationFrame(frame);
-  if (video.readyState < 2) return;
+  if (view !== "watch" || video.readyState < 2) return;
   const W = video.videoWidth, H = video.videoHeight;
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   ctx.save();
   if (mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
   ctx.drawImage(video, 0, 0, W, H);
   ctx.restore();
-  readMic(now);
   if (now - lastTick >= 200) { lastTick = now; analyze(now, W, H); }
   drawOverlay(W, H);
-}
-
-function readMic(now) {
-  if (!analyser) return;
-  analyser.getFloatTimeDomainData(audioBuf);
-  let sum = 0;
-  for (const v of audioBuf) sum += v * v;
-  const db = 20 * Math.log10(Math.sqrt(sum / audioBuf.length) + 1e-9);
-  micDb = Math.max(db, micDb - 1.5); // ゆっくり下がる表示
-  if (db > settings.micThr) lastVoice = now;
 }
 
 const px = (p, W, H) => ({ x: p.x * W, y: p.y * H });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+// 姿勢の特徴：両肩の中心を原点、肩幅を1とした各点の位置（学習に使う）
+const FP = [0, 2, 5, 7, 8, 13, 14, 15, 16];
+function featVec(P, W, H) {
+  const v = (i) => (P[i].visibility != null ? P[i].visibility : 0);
+  if (v(11) < 0.5 || v(12) < 0.5) return null;
+  const ls = px(P[11], W, H), rs = px(P[12], W, H), o = mid(ls, rs), s = dist(ls, rs);
+  if (!s) return null;
+  const out = [];
+  for (const i of FP) {
+    if (v(i) >= 0.5) { const p = px(P[i], W, H); out.push((p.x - o.x) / s, (p.y - o.y) / s, 1); }
+    else out.push(0, 0, 0);
+  }
+  out.push((s / W) * 4);
+  return out;
+}
+
+function classify(vec) {
+  if (!vec || !model.length) return null;
+  const near = model.map((m) => {
+    let d = 0; for (let i = 0; i < vec.length; i++) d += (vec[i] - m.v[i]) ** 2;
+    return { cat: m.cat, d };
+  }).sort((a, b) => a.d - b.d).slice(0, 5);
+  const votes = {};
+  near.forEach((n) => (votes[n.cat] = (votes[n.cat] || 0) + 1));
+  const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+  return { cat: best[0], conf: best[1] / near.length, d: Math.sqrt(near[0].d) };
+}
 
 function analyze(now, W, H) {
   const t0 = performance.now();
@@ -236,45 +398,26 @@ function analyze(now, W, H) {
   }
   procMs = performance.now() - t0;
 
-  // --- 人・姿勢 ---
+  // --- 人 ---
   const P = poseRes.landmarks[0];
   const vis = (i) => (P && P[i].visibility != null ? P[i].visibility : 0);
   const present = !!P && (vis(0) > 0.5 || (vis(11) > 0.5 && vis(12) > 0.5));
   if (present) lastPresent = now;
   const presentStable = now - lastPresent < 2000;
-
+  const vec = P ? featVec(P, W, H) : null;
   let scale = 0.25 * W;
-  let f = null;
-  if (P && vis(11) > 0.5 && vis(12) > 0.5) {
-    const ls = px(P[11], W, H), rs = px(P[12], W, H);
-    scale = dist(ls, rs) || scale;
-    if (vis(0) > 0.5) {
-      const nose = px(P[0], W, H), ms = mid(ls, rs);
-      const headDrop = (ms.y - nose.y) / scale;
-      let noseDown = null;
-      if (vis(7) > 0.3 && vis(8) > 0.3) noseDown = (nose.y - mid(px(P[7], W, H), px(P[8], W, H)).y) / scale;
-      f = { headDrop, noseDown, size: scale / W };
-    }
-  }
-  if (f) {
-    feat = feat ? {
-      headDrop: feat.headDrop * 0.7 + f.headDrop * 0.3,
-      noseDown: f.noseDown == null ? null : (feat.noseDown == null ? f.noseDown : feat.noseDown * 0.7 + f.noseDown * 0.3),
-      size: feat.size * 0.7 + f.size * 0.3,
-    } : f;
-  } else if (!present) feat = null;
+  if (P && vis(11) > 0.5 && vis(12) > 0.5) scale = dist(px(P[11], W, H), px(P[12], W, H)) || scale;
 
-  if (calibrating) {
-    if (feat) calibrating.samples.push({ ...feat });
-    if (now >= calibrating.until) finishCalibration();
-  }
+  // --- 学習の判定（直近1秒の多数決） ---
+  const c = classify(vec);
+  clsHist.push(c && c.d < 2.5 ? c.cat : null);
+  if (clsHist.length > 5) clsHist.shift();
+  const cnt = {};
+  clsHist.forEach((x) => x && (cnt[x] = (cnt[x] || 0) + 1));
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+  const clsCat = top && top[1] >= 3 ? catOf(top[0]) : null;
 
-  let posture = "unknown";
-  if (feat && settings.calStudy && settings.calNormal) {
-    posture = postureDist(feat, settings.calStudy) < postureDist(feat, settings.calNormal) ? "study" : "normal";
-  }
-
-  // --- 手の動き ---
+  // --- 手の動き・ページめくり ---
   let move = 0, handCount = 0, source = "";
   const handed = handRes.handedness || handRes.handednesses || [];
   const cur = {};
@@ -286,7 +429,7 @@ function analyze(now, W, H) {
   else if (P) {
     if (vis(15) > 0.6) cur.poseL = [px(P[15], W, H)];
     if (vis(16) > 0.6) cur.poseR = [px(P[16], W, H)];
-    if (Object.keys(cur).length) source = "手首（体の骨格から推定）";
+    if (Object.keys(cur).length) source = "手首（骨格から推定）";
   }
   for (const k in cur) {
     handCount++;
@@ -298,6 +441,7 @@ function analyze(now, W, H) {
     }
   }
   prevHands = cur;
+  if (move >= settings.pageThr && now - lastPageTurn > 2000) { lastPageTurn = now; pageCount++; }
   moveHist.push({ t: now, m: move });
   moveHist = moveHist.filter((e) => now - e.t <= 3000);
   const activity = moveHist.reduce((a, e) => a + e.m, 0);
@@ -313,80 +457,74 @@ function analyze(now, W, H) {
   });
   const phoneInHand = objDets.some((d) => d.name === "cell phone" && d.nearHand);
 
+  // --- 音 ---
   const voiceActive = now - lastVoice < 2000;
+  const soundRatio = soundSecs.length ? soundSecs.reduce((a, x) => a + x.r, 0) / soundSecs.length : 0;
+  const soundContinuous = soundSecs.length >= 30 && soundRatio >= 0.5;
+  const sinceSignal = now - lastSignal, sincePage = now - lastPageTurn;
 
   // --- 総合判定 ---
-  let s;
-  if (!presentStable) s = "away";
-  else if (phoneInHand) s = "phone";
-  else if (!handsMoving && !voiceActive && posture !== "study") s = "idle";
-  else s = "study";
-  if (s !== state) {
-    if (state) addLog(state, now - stateSince);
-    state = s; stateSince = now;
+  let s, reason;
+  if (!presentStable) { s = "away"; reason = "人が映っていない"; }
+  else if (phoneInHand) { s = "phone"; reason = "手の近くにスマホ"; }
+  else if (clsCat && clsCat.type === "phone") { s = "phone"; reason = "学習：" + clsCat.name; }
+  else if (sinceSignal < 60000) { s = "study"; reason = "暗記アプリの合図あり"; }
+  else if (clsCat && clsCat.type === "lecture") {
+    const ok = soundContinuous && sincePage < 5 * 60000;
+    s = ok ? "study" : "idle";
+    reason = `講義：音${soundContinuous ? "◯" : "×"}・5分以内のページめくり${sincePage < 5 * 60000 ? "◯" : "×"}`;
   }
+  else if (handsMoving || voiceActive) { s = "study"; reason = handsMoving ? "手が動いている" : "声が出ている"; }
+  else if (clsCat && clsCat.type === "focus") { s = "study"; reason = "学習：" + clsCat.name; }
+  else if (clsCat && clsCat.type === "unfocus") { s = "idle"; reason = "学習：" + clsCat.name; }
+  else { s = "idle"; reason = "手も声もない（学習した姿勢に当てはまらない）"; }
+  if (s !== state) { if (state) addLog(state, now - stateSince); state = s; stateSince = now; }
+
+  // --- 記録 ---
+  if (recording && now - lastRec >= 2000) { lastRec = now; recordSample(vec, { activity, voiceActive, phoneInHand }); }
 
   // --- 表示 ---
-  const LABEL = { study: "勉強中", away: "離席", phone: "スマホを持っている", idle: "ぼーっと（の可能性）" };
-  $("big").textContent = LABEL[s] + "　" + fmt(now - stateSince);
+  const LABEL = { study: "勉強中", away: "離席", phone: "スマホ", idle: "ぼーっと（の可能性）" };
+  $("bigState").textContent = LABEL[s] + "　" + fmt(now - stateSince);
+  $("bigReason").textContent = reason;
   $("big").className = "s-" + s;
   $("vPerson").textContent = present ? "映っている" : (presentStable ? "一瞬見えない" : "映っていない");
-  const n2 = (v) => (v == null ? "-" : v.toFixed(2));
-  $("vPosture").innerHTML = (!feat ? "判定できない（顔や肩が見えない）" :
-    (posture === "unknown" ? "未登録（上で姿勢を登録してください）" : (posture === "study" ? "前のめり（勉強の姿勢）" : "ふつうの姿勢"))) +
-    `<br><small>頭の高さ ${n2(feat && feat.headDrop)} / 顔の下向き ${n2(feat && feat.noseDown)} / 近さ ${n2(feat && feat.size)}</small>`;
+  $("vCls").innerHTML = (!model.length ? "まだ学習していません（区分づけをしてください）" :
+    (clsCat ? `${clsCat.name}（${TYPE_JA[clsCat.type]}）` : "どれにも当てはまらない")) +
+    `<br><small>${c ? `いちばん近い：${(catOf(c.cat) || {}).name || "-"}・一致 ${(c.conf * 100).toFixed(0)}%・距離 ${c.d.toFixed(2)}` : "-"}　学習数 ${model.length}</small>`;
   $("vHand").innerHTML = (handCount ? (handsMoving ? "動いている" : "止まっている") : "手が映っていない") +
     `<br><small>動きの量 ${activity.toFixed(2)}（${source || "-"}・${handCount}つ）</small>`;
   setBar("barHand", "thrHand", activity / 3, settings.handThr / 3);
-  $("vVoice").innerHTML = analyser ? `${voiceActive ? "声が出ている" : "静か"}<br><small>音の大きさ ${micDb.toFixed(0)} dB</small>` : $("vVoice").innerHTML;
+  $("vPage").innerHTML = (pageCount ? `最後のめくりから ${fmt(sincePage)}` : "まだ検出なし") +
+    `<br><small>検出 ${pageCount}回　今の動き ${move.toFixed(2)}</small>`;
+  if (micOk) {
+    $("vVoice").innerHTML = `${voiceActive ? "音がしている" : "静か"}　${micDb.toFixed(0)} dB` +
+      `<br><small>直近1分の音の割合 ${(soundRatio * 100).toFixed(0)}%（${soundSecs.length}秒分）→ 続いている${soundContinuous ? "◯" : "×"}</small>`;
+  }
   setBar("barVoice", "thrVoice", (micDb + 80) / 70, (settings.micThr + 80) / 70);
+  $("vSig").innerHTML = !micOk ? "マイクなし" :
+    (lastSignal > 0 ? `最後に聞こえたのは ${fmt(sinceSignal)} 前` : "まだ聞こえていない") +
+    `<br><small>${SIG_FREQS.map((f, i) => `${f / 1000}kHz：${sigCount[i]}回（${sigLevel[i].toFixed(0)}dB）`).join("<br>")}</small>`;
   const shown = objDets.filter((d) => d.name !== "person");
   $("vObj").innerHTML = shown.length ? shown.map((d) =>
     `${JA[d.name] || d.name} ${(d.score * 100).toFixed(0)}%・画面の${d.area.toFixed(1)}%${d.nearHand ? "・<b>手の近く</b>" : ""}`).join("<br>") : "なし";
-  $("vPerf").innerHTML = `1回の判定 ${procMs.toFixed(0)}ms<br><small>${Object.entries(delegates).map(([k, v]) => k + ":" + v).join(" ")}</small>`;
+  $("vPerf").innerHTML = `1回の判定 ${procMs.toFixed(0)}ms<br><small>${Object.entries(delegates).map(([k, v]) => k + ":" + v).join(" ")}　マイク ${sampleRate}Hz</small>`;
 }
-
-function postureDist(a, b) {
-  let d = (a.headDrop - b.headDrop) ** 2;
-  if (a.noseDown != null && b.noseDown != null) d += ((a.noseDown - b.noseDown) * 2) ** 2;
-  d += ((a.size - b.size) * 4) ** 2;
-  return d;
-}
-
-function finishCalibration() {
-  const s = calibrating.samples, kind = calibrating.kind;
-  calibrating = null;
-  if (s.length < 5) { $("calInfo").textContent = "登録できませんでした（顔と肩が映るようにしてください）"; return; }
-  const avg = (k) => { const v = s.map((x) => x[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  settings[kind] = { headDrop: avg("headDrop"), noseDown: avg("noseDown"), size: avg("size") };
-  save(); showCal();
-}
-function showCal() {
-  const f = (c) => c ? `頭 ${c.headDrop.toFixed(2)} / 下向き ${c.noseDown == null ? "-" : c.noseDown.toFixed(2)} / 近さ ${c.size.toFixed(2)}` : "未登録";
-  $("calInfo").innerHTML = `勉強の姿勢：${f(settings.calStudy)}<br>ふつうの姿勢：${f(settings.calNormal)}`;
-}
-function calibrate(kind) {
-  calibrating = { kind, until: performance.now() + 3000, samples: [] };
-  $("calInfo").textContent = "登録中…そのまま3秒";
-}
-$("btnCalStudy").onclick = () => calibrate("calStudy");
-$("btnCalNormal").onclick = () => calibrate("calNormal");
 
 function setBar(barId, thrId, v, thr) {
   $(barId).style.width = Math.max(0, Math.min(1, v)) * 100 + "%";
   $(thrId).style.left = Math.max(0, Math.min(1, thr)) * 100 + "%";
 }
-function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + "分" + String(s % 60).padStart(2, "0") + "秒"; }
+function fmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + "分" + String(s % 60).padStart(2, "0") + "秒"; }
 function addLog(s, dur) {
   const LABEL = { study: "勉強中", away: "離席", phone: "スマホ", idle: "ぼーっと" };
-  const d = new Date();
   const line = document.createElement("div");
-  line.textContent = `${d.toLocaleTimeString("ja-JP")} まで ${LABEL[s]}（${fmt(dur)}）`;
+  line.textContent = `${new Date().toLocaleTimeString("ja-JP")} まで ${LABEL[s]}（${fmt(dur)}）`;
   $("log").prepend(line);
   while ($("log").children.length > 50) $("log").lastChild.remove();
 }
 
-// ---- 重ね描き ----
+// ---------- 重ね描き ----------
 function drawOverlay(W, H) {
   const X = (x) => (mirror ? W - x : x);
   if (poseRes && poseRes.landmarks[0]) {
@@ -399,9 +537,7 @@ function drawOverlay(W, H) {
   }
   if (handRes) {
     ctx.fillStyle = "#7dff9b";
-    for (const lm of handRes.landmarks) for (const p of lm) {
-      ctx.beginPath(); ctx.arc(X(p.x * W), p.y * H, 3, 0, 7); ctx.fill();
-    }
+    for (const lm of handRes.landmarks) for (const p of lm) { ctx.beginPath(); ctx.arc(X(p.x * W), p.y * H, 3, 0, 7); ctx.fill(); }
   }
   ctx.lineWidth = 3; ctx.font = "bold 16px sans-serif";
   for (const d of objDets) {
@@ -414,13 +550,142 @@ function drawOverlay(W, H) {
   }
 }
 
-// ---- スライダー ----
+// ---------- 記録 ----------
+const thumb = document.createElement("canvas"); thumb.width = 160; thumb.height = 120;
+const tctx = thumb.getContext("2d");
+function recordSample(vec, extra) {
+  tctx.save();
+  if (mirror) { tctx.translate(160, 0); tctx.scale(-1, 1); }
+  tctx.drawImage(video, 0, 0, 160, 120);
+  tctx.restore();
+  const t = Date.now(), sess = session;
+  thumb.toBlob(async (img) => {
+    try {
+      await dbDo("readwrite", (st) => st.add({ session: sess, t, img, vec, extra, facing, label: null }));
+      recCount++;
+      $("recInfo").textContent = `記録中：${recCount}枚（約${Math.round(recCount * 2 / 60)}分）`;
+    } catch (e) { $("recInfo").textContent = "保存できませんでした：" + e.message; }
+  }, "image/jpeg", 0.6);
+}
+$("btnRec").onclick = () => {
+  recording = !recording;
+  if (recording) { session = Date.now(); recCount = 0; lastRec = 0; }
+  $("btnRec").textContent = recording ? "記録停止" : "記録開始";
+  $("btnRec").classList.toggle("on", recording);
+  $("recInfo").textContent = recording ? "記録中：0枚" : `記録を保存しました（${recCount}枚）。「区分づけ」で区分をつけてください`;
+};
+
+// ---------- 学習 ----------
+async function train() {
+  const all = await dbDo("readonly", (st) => st.getAll());
+  model = all.filter((x) => x.label && x.vec && catOf(x.label)).map((x) => ({ v: x.vec, cat: x.label }));
+}
+
+// ---------- 区分づけ ----------
+let labelItems = [], selA = null, selB = null, urls = [];
+async function openLabel() {
+  const all = await dbDo("readonly", (st) => st.getAll());
+  const sessions = {};
+  all.forEach((x) => (sessions[x.session] = (sessions[x.session] || 0) + 1));
+  const keys = Object.keys(sessions).sort((a, b) => b - a);
+  const cur = $("selSession").value;
+  $("selSession").innerHTML = keys.length ? keys.map((k) =>
+    `<option value="${k}">${new Date(+k).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}〜（${sessions[k]}枚）</option>`).join("")
+    : `<option value="">記録がありません</option>`;
+  if (keys.includes(cur)) $("selSession").value = cur;
+  const lc = {};
+  all.forEach((x) => x.label && (lc[x.label] = (lc[x.label] || 0) + 1));
+  $("labelStats").textContent = "区分ずみ（全記録）：" + (cats.map((c) => `${c.name} ${lc[c.id] || 0}`).join("・"));
+  renderCats();
+  await renderGrid();
+}
+async function renderGrid() {
+  urls.forEach((u) => URL.revokeObjectURL(u)); urls = [];
+  const sess = +$("selSession").value;
+  labelItems = sess ? (await dbDo("readonly", (st) => st.index("session").getAll(sess))).sort((a, b) => a.t - b.t) : [];
+  selA = selB = null;
+  $("grid").innerHTML = "";
+  labelItems.forEach((it, i) => {
+    const u = URL.createObjectURL(it.img); urls.push(u);
+    const d = document.createElement("div");
+    d.className = "cell"; d.dataset.i = i;
+    d.innerHTML = `<img src="${u}"><span class="tm">${new Date(it.t).toLocaleTimeString("ja-JP")}</span><div class="lb"></div>`;
+    d.onclick = () => pick(i);
+    $("grid").appendChild(d);
+  });
+  paintGrid();
+}
+function paintGrid() {
+  const [a, b] = selRange();
+  [...$("grid").children].forEach((d, i) => {
+    const it = labelItems[i];
+    d.classList.toggle("sel", a != null && i >= a && i <= b);
+    d.querySelector(".lb").style.background = it.label && catOf(it.label) ? colorOf(it.label) : "transparent";
+  });
+  $("selInfo").textContent = a == null ? "写真を選んでください" :
+    `${new Date(labelItems[a].t).toLocaleTimeString("ja-JP")}〜${new Date(labelItems[b].t).toLocaleTimeString("ja-JP")}（${b - a + 1}枚）を選択中` +
+    (selB == null ? "　※終わりの写真もタップできます" : "");
+}
+function selRange() { if (selA == null) return [null, null]; const b = selB == null ? selA : selB; return [Math.min(selA, b), Math.max(selA, b)]; }
+function pick(i) {
+  if (selA == null || selB != null) { selA = i; selB = null; } else selB = i;
+  paintGrid();
+}
+async function applyLabel(catId) {
+  const [a, b] = selRange();
+  if (a == null) return;
+  const items = labelItems.slice(a, b + 1);
+  items.forEach((it) => (it.label = catId));
+  await dbDo("readwrite", (st) => { items.forEach((it) => st.put(it)); return null; });
+  selA = selB = null;
+  paintGrid();
+  await train();
+  const all = await dbDo("readonly", (st) => st.getAll());
+  const lc = {}; all.forEach((x) => x.label && (lc[x.label] = (lc[x.label] || 0) + 1));
+  $("labelStats").textContent = "区分ずみ（全記録）：" + (cats.map((c) => `${c.name} ${lc[c.id] || 0}`).join("・"));
+}
+function renderCats() {
+  $("catButtons").innerHTML = "";
+  cats.forEach((c) => {
+    const bt = document.createElement("button");
+    bt.textContent = c.name; bt.style.background = colorOf(c.id);
+    bt.onclick = () => applyLabel(c.id);
+    $("catButtons").appendChild(bt);
+  });
+  const clr = document.createElement("button");
+  clr.textContent = "区分を外す"; clr.className = "sub"; clr.onclick = () => applyLabel(null);
+  $("catButtons").appendChild(clr);
+
+  $("catEdit").innerHTML = "";
+  cats.forEach((c) => {
+    const row = document.createElement("div"); row.className = "catRow";
+    row.innerHTML = `<span class="dot" style="background:${colorOf(c.id)}"></span><input type="text" value="${c.name.replace(/"/g, "&quot;")}">` +
+      `<select>${Object.entries(TYPE_JA).map(([k, v]) => `<option value="${k}"${k === c.type ? " selected" : ""}>${v}</option>`).join("")}</select>`;
+    row.querySelector("input").onchange = (e) => { c.name = e.target.value || c.name; saveCats(); renderCats(); };
+    row.querySelector("select").onchange = (e) => { c.type = e.target.value; saveCats(); };
+    $("catEdit").appendChild(row);
+  });
+}
+$("btnAddCat").onclick = () => { cats.push({ id: "c" + Date.now(), name: "新しい区分", type: "focus" }); saveCats(); renderCats(); };
+$("selSession").onchange = () => renderGrid();
+$("btnDelSession").onclick = async () => {
+  const sess = +$("selSession").value;
+  if (!sess || !confirm("この記録（写真と区分）をすべて消します。よろしいですか？")) return;
+  const ids = labelItems.map((x) => x.id);
+  await dbDo("readwrite", (st) => { ids.forEach((id) => st.delete(id)); return null; });
+  await train();
+  $("selSession").value = "";
+  await openLabel();
+};
+
+// ---------- スライダー ----------
 function initSliders() {
-  $("rngHand").value = settings.handThr; $("rngMic").value = settings.micThr;
-  const upd = () => { $("lblHandThr").textContent = settings.handThr.toFixed(2); $("lblMicThr").textContent = settings.micThr + " dB"; };
-  $("rngHand").oninput = (e) => { settings.handThr = +e.target.value; save(); upd(); };
-  $("rngMic").oninput = (e) => { settings.micThr = +e.target.value; save(); upd(); };
-  upd(); showCal();
+  const defs = [["rngHand", "handThr", "lblHand", (v) => v.toFixed(2)], ["rngPage", "pageThr", "lblPage", (v) => v.toFixed(2)],
+    ["rngMic", "micThr", "lblMic", (v) => v + " dB"], ["rngSig", "sigThr", "lblSig", (v) => v + " dB"]];
+  for (const [rng, key, lbl, f] of defs) {
+    $(rng).value = settings[key]; $(lbl).textContent = f(settings[key]);
+    $(rng).oninput = (e) => { settings[key] = +e.target.value; save(); $(lbl).textContent = f(settings[key]); };
+  }
 }
 initSliders();
 </script>
