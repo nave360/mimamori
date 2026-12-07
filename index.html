@@ -17,11 +17,14 @@
   #stage.on { display: block; }
   canvas { width: 100%; display: block; background: #000; }
   video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  #big { font-size: 22px; font-weight: bold; padding: 10px 12px; }
+  #big { font-size: 20px; font-weight: bold; padding: 10px 12px; height: 48px; white-space: nowrap; overflow: hidden; }
   .s-study { background: #1f6b3a; } .s-away { background: #8a2a2a; } .s-phone { background: #8a5a12; } .s-idle { background: #6b3f8a; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 6px 12px; border-bottom: 1px solid #333; vertical-align: top; }
   td:first-child { width: 7.5em; color: #aaa; }
+  td { height: 3.6em; }
+  .fix { height: 2.8em; overflow: hidden; line-height: 1.4em; }
+  #vObj { height: 4.2em; overflow: hidden; line-height: 1.4em; }
   .bar { height: 8px; background: #333; border-radius: 4px; margin-top: 4px; position: relative; }
   .bar i { display: block; height: 100%; background: #5fa8ff; border-radius: 4px; }
   .bar b { position: absolute; top: -3px; width: 2px; height: 14px; background: #ff6; }
@@ -49,22 +52,22 @@
     <button id="btnSwitch" class="sub">カメラ切替</button>
     <small id="camInfo"></small>
   </div>
-  <table>
-    <tr><td>人</td><td id="vPerson">-</td></tr>
-    <tr><td>姿勢</td><td id="vPosture">-</td></tr>
-    <tr><td>手の動き</td><td><span id="vHand">-</span><div class="bar"><i id="barHand"></i><b id="thrHand"></b></div></td></tr>
-    <tr><td>声</td><td><span id="vVoice">-</span><div class="bar"><i id="barVoice"></i><b id="thrVoice"></b></div></td></tr>
-    <tr><td>映っている物</td><td id="vObj">-</td></tr>
-    <tr><td>処理</td><td id="vPerf">-</td></tr>
-  </table>
-
   <div class="box">
     <b>姿勢の登録</b><br>
     <small>その姿勢をとってからボタンを押し、3秒そのままでいてください。</small><br>
     <button id="btnCalStudy">勉強の姿勢（前のめり）を登録</button>
     <button id="btnCalNormal" class="sub">ふつうの姿勢（背筋を伸ばす）を登録</button>
-    <div><small id="calInfo"></small></div>
+    <div class="fix"><small id="calInfo"></small></div>
   </div>
+
+  <table>
+    <tr><td>人</td><td><div class="fix" id="vPerson">-</div></td></tr>
+    <tr><td>姿勢</td><td><div class="fix" id="vPosture">-</div></td></tr>
+    <tr><td>手の動き</td><td><div class="fix" id="vHand">-</div><div class="bar"><i id="barHand"></i><b id="thrHand"></b></div></td></tr>
+    <tr><td>声</td><td><div class="fix" id="vVoice">-</div><div class="bar"><i id="barVoice"></i><b id="thrVoice"></b></div></td></tr>
+    <tr><td>映っている物</td><td id="vObj">-</td></tr>
+    <tr><td>処理</td><td><div class="fix" id="vPerf">-</div></td></tr>
+  </table>
 
   <div class="box">
     <b>手の動きの基準</b>：<span id="lblHandThr"></span><br>
@@ -328,9 +331,10 @@ function analyze(now, W, H) {
   $("big").textContent = LABEL[s] + "　" + fmt(now - stateSince);
   $("big").className = "s-" + s;
   $("vPerson").textContent = present ? "映っている" : (presentStable ? "一瞬見えない" : "映っていない");
-  $("vPosture").innerHTML = !feat ? "判定できない（顔や肩が見えない）" :
-    (posture === "unknown" ? "未登録（下で姿勢を登録してください）" : (posture === "study" ? "前のめり（勉強の姿勢）" : "ふつうの姿勢")) +
-    `<br><small>頭の高さ ${feat.headDrop.toFixed(2)} / 顔の下向き ${feat.noseDown == null ? "-" : feat.noseDown.toFixed(2)} / 近さ ${feat.size.toFixed(2)}</small>`;
+  const n2 = (v) => (v == null ? "-" : v.toFixed(2));
+  $("vPosture").innerHTML = (!feat ? "判定できない（顔や肩が見えない）" :
+    (posture === "unknown" ? "未登録（上で姿勢を登録してください）" : (posture === "study" ? "前のめり（勉強の姿勢）" : "ふつうの姿勢"))) +
+    `<br><small>頭の高さ ${n2(feat && feat.headDrop)} / 顔の下向き ${n2(feat && feat.noseDown)} / 近さ ${n2(feat && feat.size)}</small>`;
   $("vHand").innerHTML = (handCount ? (handsMoving ? "動いている" : "止まっている") : "手が映っていない") +
     `<br><small>動きの量 ${activity.toFixed(2)}（${source || "-"}・${handCount}つ）</small>`;
   setBar("barHand", "thrHand", activity / 3, settings.handThr / 3);
